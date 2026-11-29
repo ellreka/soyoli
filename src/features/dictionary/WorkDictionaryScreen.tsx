@@ -12,6 +12,7 @@ import { useDictionary } from "./Dictionary";
 import { dictionaryParams } from "./DictionaryEditScreen";
 import { setOf } from "./entries";
 import { entryRows, ReadingList } from "./ReadingList";
+import { RubyLearningRow } from "./RubyLearningRow";
 
 function close(): void {
   if (router.canGoBack()) {
@@ -21,14 +22,68 @@ function close(): void {
   }
 }
 
-export default function WorkDictionaryScreen() {
-  const { bookId } = useLocalSearchParams<{ bookId?: string }>();
-  const { dictionary, setEnabled } = useDictionary();
-  const { books } = useLibrary();
-  const book = books.find((item) => item.id === bookId);
+function OwnReadings({ bookId }: { bookId: string }) {
+  const { dictionary, setEnabled, setRubyLearning } = useDictionary();
   const set = setOf(dictionary, bookId);
   const own = set ? entryRows(set.entries, { setId: set.id }, setEnabled) : [];
+  return (
+    <>
+      <View style={styles.card}>
+        <NativeRow
+          title="使う辞書"
+          detail={set ? set.name : "使わない"}
+          onPress={() => {
+            router.push({ pathname: "/dictionary-select", params: { bookId } });
+          }}
+        />
+      </View>
+      <RubyLearningRow
+        label="この作品のルビを辞書に自動登録"
+        enabled={!set?.rubyOff}
+        onChange={(enabled) => {
+          setRubyLearning({ bookId }, enabled);
+        }}
+      />
+      <Section title={`この作品の読み（${own.length}件）`}>
+        {own.length === 0 && (
+          <Text style={styles.note}>
+            登録された読みはありません。本文を長押しするか、下のボタンから登録できます。
+          </Text>
+        )}
+        <ReadingList rows={own} />
+        <NativeButton
+          label="読みを追加"
+          variant="outlined"
+          fill
+          onPress={() => {
+            router.push({
+              pathname: "/dictionary",
+              params: dictionaryParams({ surface: "", bookId }),
+            });
+          }}
+        />
+      </Section>
+    </>
+  );
+}
+
+function SharedReadings() {
+  const { dictionary, setEnabled } = useDictionary();
   const shared = entryRows(dictionary.common, "common", setEnabled);
+  return (
+    <Section title={`すべての作品の読み（${shared.length}件）`}>
+      {shared.length === 0 && (
+        <Text style={styles.note}>登録された読みはありません。</Text>
+      )}
+      <ReadingList rows={shared} />
+    </Section>
+  );
+}
+
+export default function WorkDictionaryScreen() {
+  const { bookId } = useLocalSearchParams<{ bookId?: string }>();
+  const { books } = useLibrary();
+  const book = books.find((item) => item.id === bookId);
 
   return (
     // WORKAROUND: 全画面モーダルは独立したネイティブのウィンドウで、セーフエリアを下の画面から受け継がない。
@@ -48,43 +103,8 @@ export default function WorkDictionaryScreen() {
               <Text style={styles.work} numberOfLines={2}>
                 {book?.title ?? bookId}
               </Text>
-              <View style={styles.card}>
-                <NativeRow
-                  title="使う辞書"
-                  detail={set ? set.name : "使わない"}
-                  onPress={() => {
-                    router.push({
-                      pathname: "/dictionary-select",
-                      params: { bookId },
-                    });
-                  }}
-                />
-              </View>
-              <Section title={`この作品の読み（${own.length}件）`}>
-                {own.length === 0 && (
-                  <Text style={styles.note}>
-                    登録された読みはありません。本文を長押しするか、下のボタンから登録できます。
-                  </Text>
-                )}
-                <ReadingList rows={own} />
-                <NativeButton
-                  label="読みを追加"
-                  variant="outlined"
-                  fill
-                  onPress={() => {
-                    router.push({
-                      pathname: "/dictionary",
-                      params: dictionaryParams({ surface: "", bookId }),
-                    });
-                  }}
-                />
-              </Section>
-              <Section title={`すべての作品の読み（${shared.length}件）`}>
-                {shared.length === 0 && (
-                  <Text style={styles.note}>登録された読みはありません。</Text>
-                )}
-                <ReadingList rows={shared} />
-              </Section>
+              <OwnReadings bookId={bookId} />
+              <SharedReadings />
             </>
           )}
         </ScrollView>

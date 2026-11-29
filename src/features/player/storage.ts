@@ -18,6 +18,7 @@ export interface SavedPlayback {
   pageSound?: boolean;
   autoNext?: boolean;
   authorNotes?: boolean;
+  rubyToDictionary?: boolean;
 }
 
 const file = jsonFile("playback.json");

@@ -1,9 +1,13 @@
 import { useState, type SetStateAction } from "react";
 import * as Speech from "expo-speech";
 
-import { awaitsText } from "@/features/books/book";
-import type { Dictionary } from "@/features/dictionary/entries";
+import { awaitsText, type Book } from "@/features/books/book";
+import type {
+  Dictionary,
+  DictionaryEntry,
+} from "@/features/dictionary/entries";
 import { isBracketId } from "@/features/speech/brackets";
+import { rubyReadings } from "@/features/speech/rubyReadings";
 import type { Segment } from "@/features/speech/segments";
 import { moveToSpoken, spokenAt } from "@/features/speech/spoken";
 import {
@@ -26,6 +30,7 @@ export interface LatestReading {
   autoNext: () => boolean;
   pageSound: () => boolean;
   settings: () => PlaybackSettings;
+  learn: (book: Book, entries: readonly DictionaryEntry[]) => void;
 }
 
 interface ReadAloud {
@@ -41,6 +46,13 @@ interface ReadAloud {
 }
 
 function providerMayBeGone(): void {}
+
+function learnFromRuby(latest: LatestReading, state: PlaybackState): void {
+  const paragraph = state.chapters[state.chapterIndex]?.[state.paragraphIndex];
+  if (state.book && paragraph && latest.settings().rubyToDictionary) {
+    latest.learn(state.book, rubyReadings(paragraph));
+  }
+}
 
 function readAloud({
   state,
@@ -114,6 +126,9 @@ function readAloud({
       }
       if (!live()) {
         return;
+      }
+      if (!preview) {
+        learnFromRuby(latest, state);
       }
       const { rate, pitch, voice, brackets } = latest.settings();
       const paragraph =

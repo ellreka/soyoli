@@ -49,7 +49,11 @@ function usePlaybackState(onChapterRead: ChapterRead, findBook: FindBook) {
   useSubscription(store.keepSaving);
   const [error, setError] = useState<string | null>(null);
   const { voices, voiceLoading, voiceError, loadVoices } = useVoices();
-  const { dictionary, current: currentDictionary } = useDictionary();
+  const {
+    dictionary,
+    current: currentDictionary,
+    learn: learnReadings,
+  } = useDictionary();
 
   const generation = useGeneration();
   const { preview, previewError, setPreviewError, startPreview, stopPreview } =
@@ -80,6 +84,7 @@ function usePlaybackState(onChapterRead: ChapterRead, findBook: FindBook) {
       autoNext: () => store.get().settings.autoNext,
       pageSound: () => store.get().settings.pageSound,
       settings: () => store.get().settings,
+      learn: learnReadings,
     },
     change,
     setSleepTimer,
@@ -262,6 +267,9 @@ function usePlaybackState(onChapterRead: ChapterRead, findBook: FindBook) {
   function setAuthorNotes(authorNotes: boolean) {
     setSettings((current) => ({ ...current, authorNotes }));
   }
+  function setRubyToDictionary(rubyToDictionary: boolean) {
+    setSettings((current) => ({ ...current, rubyToDictionary }));
+  }
   function restore(
     next: PlaybackSettings | undefined,
     positions: Record<string, SavedPosition>,
@@ -315,6 +323,7 @@ function usePlaybackState(onChapterRead: ChapterRead, findBook: FindBook) {
     setPageSound,
     setAutoNext,
     setAuthorNotes,
+    setRubyToDictionary,
     restore,
     previewVoice,
     stopPreview,
