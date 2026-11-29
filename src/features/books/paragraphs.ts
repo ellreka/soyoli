@@ -4,6 +4,7 @@ export type RubyAnnotation = {
   start: number;
   length: number;
   reading: string;
+  joined?: true;
 };
 export type Paragraph = {
   text: string;
@@ -45,6 +46,59 @@ function plainText(nodes: ContentNode[]): string {
     .join("");
 }
 
+function rubyUnit(children: ContentNode[]): TextUnit {
+  let text = "";
+  let speech = "";
+  let pending = "";
+  let start = -1;
+  const ruby: RubyAnnotation[] = [];
+  for (const child of children) {
+    const tag = child.type === "element" ? child.tag : null;
+    if (tag === "rt" && pending && child.type === "element") {
+      const reading = plainText(child.children) || pending;
+      speech += isEmphasisReading(reading) ? pending : reading;
+      ruby.push({
+        start,
+        length: pending.length,
+        reading,
+        ...(ruby.length > 0 && { joined: true as const }),
+      });
+    }
+    if (tag === "rt") {
+      pending = "";
+      start = -1;
+    } else if (tag !== "rp") {
+      const value = plainText([child]);
+      if (value && start < 0) {
+        start = text.length;
+      }
+      text += value;
+      pending += value;
+    }
+  }
+  return { text, speech: speech + pending, ruby };
+}
+
+function* blockUnits(tag: string, children: ContentNode[]): Generator<Unit> {
+  const block = /^(?:p|div|h[1-6]|blockquote|li|br|hr)$/.test(tag);
+  const heading = /^h[1-6]$/.test(tag);
+  if (block) {
+    yield {
+      text: "\n",
+      speech: "\n",
+      ...(heading && { heading: "start" as const }),
+    };
+  }
+  yield* units(children);
+  if (block) {
+    yield {
+      text: "\n",
+      speech: "\n",
+      ...(heading && { heading: "end" as const }),
+    };
+  }
+}
+
 function* units(nodes: ContentNode[]): Generator<Unit> {
   for (const node of nodes) {
     if (node.type === "image") {
@@ -53,57 +107,10 @@ function* units(nodes: ContentNode[]): Generator<Unit> {
       for (const character of node.text) {
         yield { text: character, speech: character };
       }
-    } else if (node.type === "element") {
-      if (node.tag === "rt" || node.tag === "rp") {
-        continue;
-      }
-      if (node.tag === "ruby") {
-        let text = "";
-        let speech = "";
-        let pending = "";
-        let start = -1;
-        const ruby: RubyAnnotation[] = [];
-        for (const child of node.children) {
-          if (child.type === "element" && child.tag === "rp") {
-            continue;
-          }
-          if (child.type === "element" && child.tag === "rt") {
-            if (pending) {
-              const reading = plainText(child.children) || pending;
-              speech += isEmphasisReading(reading) ? pending : reading;
-              ruby.push({ start, length: pending.length, reading });
-            }
-            pending = "";
-            start = -1;
-          } else {
-            const value = plainText([child]);
-            if (value && start < 0) {
-              start = text.length;
-            }
-            text += value;
-            pending += value;
-          }
-        }
-        yield { text, speech: speech + pending, ruby };
-      } else {
-        const block = /^(?:p|div|h[1-6]|blockquote|li|br|hr)$/.test(node.tag);
-        const heading = /^h[1-6]$/.test(node.tag);
-        if (block) {
-          yield {
-            text: "\n",
-            speech: "\n",
-            ...(heading && { heading: "start" as const }),
-          };
-        }
-        yield* units(node.children);
-        if (block) {
-          yield {
-            text: "\n",
-            speech: "\n",
-            ...(heading && { heading: "end" as const }),
-          };
-        }
-      }
+    } else if (node.tag === "ruby") {
+      yield rubyUnit(node.children);
+    } else if (node.tag !== "rt" && node.tag !== "rp") {
+      yield* blockUnits(node.tag, node.children);
     }
   }
 }

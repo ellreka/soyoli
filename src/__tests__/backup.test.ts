@@ -64,6 +64,7 @@ const backup: Required<Backup> = {
     pageSound: false,
     autoNext: false,
     authorNotes: true,
+    rubyToDictionary: true,
   },
   works: {
     books: [web, epub],
@@ -204,6 +205,7 @@ it("falls back to defaults for settings out of range", () => {
     pageSound: true,
     autoNext: true,
     authorNotes: false,
+    rubyToDictionary: false,
   });
 });
 

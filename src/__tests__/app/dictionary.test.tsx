@@ -1,14 +1,23 @@
 /// <reference types="node" />
-import { book, routes, chapterText, savedDictionary } from "@/testing/app";
+import {
+  book,
+  routes,
+  chapterText,
+  savedDictionary,
+  seed,
+} from "@/testing/app";
 
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { Alert } from "react-native";
 import * as Speech from "expo-speech";
+import type { Book } from "@/features/books/book";
 import {
   loadDictionary,
   saveDictionary,
 } from "@/features/dictionary/dictionaryStorage";
+import { loadPlayback } from "@/features/player/storage";
 
 it("registers a reading from a long-pressed paragraph into the work's own dictionary, made on the spot", async () => {
   await renderRouter(routes, { initialUrl: "/reader?id=sample-01" });
@@ -374,4 +383,197 @@ it("switches a registered reading off on its dictionary's page, and an edit keep
     ],
   });
   expect(screen.getByRole("switch", toggle)).not.toBeChecked();
+});
+
+describe("readings learned from ruby", () => {
+  const rubyBook: Book = {
+    ...book,
+    chapters: [
+      {
+        id: "first",
+        title: "はじまり",
+        content: [
+          { type: "text", text: "前置き。\n" },
+          {
+            type: "element",
+            tag: "ruby",
+            children: [
+              { type: "text", text: "小鳥遊" },
+              {
+                type: "element",
+                tag: "rt",
+                children: [{ type: "text", text: "たかなし" }],
+              },
+            ],
+          },
+          { type: "text", text: "が来た。\n小鳥遊は笑った。" },
+        ],
+      },
+    ],
+  };
+  const learning = {
+    bookId: null,
+    chapterIndex: 0,
+    paragraphIndex: 0,
+    rate: 1,
+    pitch: 1,
+    rubyToDictionary: true,
+  };
+
+  function spoken(): string[] {
+    return jest.mocked(Speech.speak).mock.calls.map(([speech]) => speech);
+  }
+
+  async function readOn(): Promise<void> {
+    const options = jest.mocked(Speech.speak).mock.calls.at(-1)![1]!;
+    await act(async () => {
+      (options.onDone as () => void)();
+    });
+  }
+
+  async function readThrough(): Promise<void> {
+    await renderRouter(routes, { initialUrl: "/reader?id=sample-01" });
+    await screen.findByTestId("chapter-content");
+    await fireEvent.press(screen.getByRole("button", { name: "再生" }));
+    await readOn();
+    await readOn();
+  }
+
+  beforeEach(() => {
+    seed(rubyBook);
+  });
+
+  it("learns nothing from ruby while the setting is off, as it is at first", async () => {
+    await readThrough();
+    expect(spoken()).toEqual([
+      "前置き。",
+      "たかなしが来た。",
+      "小鳥遊は笑った。",
+    ]);
+    expect(saveDictionary).not.toHaveBeenCalled();
+  });
+
+  it("registers the ruby of a paragraph about to be read into the work's own dictionary, so later text reads it too", async () => {
+    jest.mocked(loadPlayback).mockReturnValue(learning);
+    await readThrough();
+    expect(spoken()).toEqual([
+      "前置き。",
+      "たかなしが来た。",
+      "たかなしは笑った。",
+    ]);
+    const saved = jest.mocked(saveDictionary).mock.calls.at(-1)![0] as {
+      sets: { id: string }[];
+      assigned: Record<string, unknown>;
+    };
+    expect(saved.sets).toEqual([
+      {
+        id: expect.any(String),
+        name: book.title,
+        entries: [{ surface: "小鳥遊", reading: "たかなし" }],
+      },
+    ]);
+    expect(saved.assigned).toEqual({
+      "sample-01": { setId: saved.sets[0].id, title: book.title },
+    });
+  });
+
+  it("starts learning from the next paragraph when the setting is turned on while reading", async () => {
+    await renderRouter(routes, { initialUrl: "/reader?id=sample-01" });
+    await screen.findByTestId("chapter-content");
+    await fireEvent.press(screen.getByRole("button", { name: "再生" }));
+    await act(async () => {
+      router.push("/settings");
+    });
+    const row = await screen.findByTestId("settings-ruby-dictionary-switch");
+    expect(row).not.toBeChecked();
+    await fireEvent.press(
+      screen.getByRole("button", { name: "ルビを辞書に自動登録" }),
+    );
+    expect(screen.getByTestId("settings-ruby-dictionary-switch")).toBeChecked();
+    await readOn();
+    await readOn();
+    expect(spoken().slice(-2)).toEqual([
+      "たかなしが来た。",
+      "たかなしは笑った。",
+    ]);
+  });
+
+  it("keeps the readings already in the work's dictionary", async () => {
+    jest.mocked(loadPlayback).mockReturnValue(learning);
+    jest.mocked(loadDictionary).mockReturnValue({
+      ...savedDictionary,
+      sets: [
+        {
+          id: "s1",
+          name: "サンプルの辞書",
+          entries: [{ surface: "小鳥遊", reading: "ことりあそび" }],
+        },
+      ],
+    });
+    await readThrough();
+    expect(spoken().slice(-2)).toEqual([
+      "ことりあそびが来た。",
+      "ことりあそびは笑った。",
+    ]);
+    expect(saveDictionary).not.toHaveBeenCalled();
+  });
+
+  it("stops one work from learning, from the reader's menu", async () => {
+    jest.mocked(loadPlayback).mockReturnValue(learning);
+    await renderRouter(routes, { initialUrl: "/reader?id=sample-01" });
+    await screen.findByTestId("chapter-content");
+    await fireEvent.press(screen.getByRole("button", { name: "その他" }));
+    await fireEvent.press(screen.getByRole("button", { name: "読み方辞書" }));
+    const work = screen.getByRole("switch", {
+      name: "この作品のルビを辞書に自動登録",
+    });
+    expect(work).toBeChecked();
+    await fireEvent(work, "valueChange", false);
+    expect(
+      screen.getByRole("switch", { name: "この作品のルビを辞書に自動登録" }),
+    ).not.toBeChecked();
+    const saved = jest.mocked(saveDictionary).mock.calls.at(-1)![0] as {
+      sets: unknown[];
+    };
+    expect(saved.sets).toEqual([
+      { id: expect.any(String), name: book.title, entries: [], rubyOff: true },
+    ]);
+    await fireEvent.press(screen.getByRole("button", { name: "閉じる" }));
+    await fireEvent.press(screen.getByRole("button", { name: "再生" }));
+    await readOn();
+    await readOn();
+    expect(spoken().at(-1)).toBe("小鳥遊は笑った。");
+  });
+
+  it("stops every work sharing a dictionary from its page in the settings", async () => {
+    jest.mocked(loadPlayback).mockReturnValue(learning);
+    jest.mocked(loadDictionary).mockReturnValue(savedDictionary);
+    await renderRouter(routes, {
+      initialUrl: "/settings/dictionary-set?id=s1",
+    });
+    const shared = await screen.findByRole("switch", {
+      name: "この辞書を使う作品のルビを辞書に自動登録",
+    });
+    expect(shared).toBeChecked();
+    await fireEvent(shared, "valueChange", false);
+    expect(saveDictionary).toHaveBeenLastCalledWith({
+      ...savedDictionary,
+      sets: [
+        { ...savedDictionary.sets[0], rubyOff: true },
+        savedDictionary.sets[1],
+      ],
+    });
+  });
+
+  it("says the setting is off instead of offering a work's switch", async () => {
+    await renderRouter(routes, {
+      initialUrl: "/work-dictionary?bookId=sample-01",
+    });
+    expect(
+      await screen.findByText("設定の「ルビを辞書に自動登録」がオフです。"),
+    ).toBeOnTheScreen();
+    expect(
+      screen.queryByRole("switch", { name: "この作品のルビを辞書に自動登録" }),
+    ).toBeNull();
+  });
 });

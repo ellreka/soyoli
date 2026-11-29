@@ -26,6 +26,48 @@ function description(text: string) {
   );
 }
 
+function DictionarySettings() {
+  const { settings, setRubyToDictionary } = usePlayback();
+  const { dictionary } = useDictionary();
+  const readings =
+    dictionary.common.length +
+    dictionary.sets.reduce((total, set) => total + set.entries.length, 0);
+  return (
+    <NativeListGroup title="辞書">
+      <ListItem
+        testID="settings-dictionary"
+        colors={rowColors}
+        modifiers={rowModifiers}
+        supportingText={description("語句ごとの読み方を登録します")}
+        trailing={`${readings}件`}
+        onPress={() => {
+          router.push("/settings/dictionary");
+        }}
+      >
+        読み方辞書
+      </ListItem>
+      <ListItem
+        testID="settings-ruby-dictionary"
+        colors={rowColors}
+        modifiers={rowModifiers}
+        supportingText={description(
+          "読み上げる段落のルビの読みを、作品の辞書に自動で登録します。1文字の語は登録しません",
+        )}
+        trailing=<ListSwitch
+          testID="settings-ruby-dictionary-switch"
+          value={settings.rubyToDictionary}
+          onValueChange={setRubyToDictionary}
+        />
+        onPress={() => {
+          setRubyToDictionary(!settings.rubyToDictionary);
+        }}
+      >
+        ルビを辞書に自動登録
+      </ListItem>
+    </NativeListGroup>
+  );
+}
+
 export default function SettingsScreen() {
   const {
     settings,
@@ -36,7 +78,6 @@ export default function SettingsScreen() {
     setAutoNext,
     setAuthorNotes,
   } = usePlayback();
-  const { dictionary } = useDictionary();
   const named = settings.voice === undefined || voices.length > 0;
   const [voiceNames] = useState(() => (): (() => void) => {
     loadVoices();
@@ -44,9 +85,6 @@ export default function SettingsScreen() {
   });
   useSubscription(named ? null : voiceNames);
   const voice = voiceName(settings.voice, voices);
-  const readings =
-    dictionary.common.length +
-    dictionary.sets.reduce((total, set) => total + set.entries.length, 0);
   const ownVoices = bracketKinds.filter(
     (kind) => settings.brackets[kind.id]?.on,
   ).length;
@@ -137,20 +175,7 @@ export default function SettingsScreen() {
             前書き・後書きを読む
           </ListItem>
         </NativeListGroup>
-        <NativeListGroup title="辞書">
-          <ListItem
-            testID="settings-dictionary"
-            colors={rowColors}
-            modifiers={rowModifiers}
-            supportingText={description("語句ごとの読み方を登録します")}
-            trailing={`${readings}件`}
-            onPress={() => {
-              router.push("/settings/dictionary");
-            }}
-          >
-            読み方辞書
-          </ListItem>
-        </NativeListGroup>
+        <DictionarySettings />
         <NativeListGroup title="その他">
           <ListItem
             testID="settings-page-sound"

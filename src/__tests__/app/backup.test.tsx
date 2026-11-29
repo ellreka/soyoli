@@ -91,6 +91,7 @@ it("writes a backup of the dictionary, the voice settings and the saved web nove
       pageSound: true,
       autoNext: true,
       authorNotes: false,
+      rubyToDictionary: false,
     },
     works: [work],
     positions: { [work.id]: { chapterId: "2", paragraphIndex: 4 } },

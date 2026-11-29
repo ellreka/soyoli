@@ -14,6 +14,7 @@ export interface PlaybackSettings {
   pageSound: boolean;
   autoNext: boolean;
   authorNotes: boolean;
+  rubyToDictionary: boolean;
 }
 
 export function initialSettings(saved: SavedPlayback | null): PlaybackSettings {
@@ -26,5 +27,6 @@ export function initialSettings(saved: SavedPlayback | null): PlaybackSettings {
     pageSound: saved?.pageSound !== false,
     autoNext: saved?.autoNext !== false,
     authorNotes: saved?.authorNotes === true,
+    rubyToDictionary: saved?.rubyToDictionary === true,
   };
 }

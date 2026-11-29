@@ -1,5 +1,6 @@
 import {
   addEntry,
+  addWorkReadings,
   assignSet,
   booksUsing,
   createSet,
@@ -10,7 +11,9 @@ import {
   renameSet,
   setEntryEnabled,
   setOf,
+  setRubyOff,
   setSystemRule,
+  setWorkRubyOff,
   toDictionary,
 } from "@/features/dictionary/entries";
 import { activeSystemRules, systemRules } from "@/features/dictionary/system";
@@ -607,4 +610,102 @@ it("applies the readings inside each stretch, and takes no bracket from what a r
       [],
     ),
   ).toEqual([{ speech: "かんじ", bracket: "kagi" }]);
+});
+
+describe("readings learned from ruby", () => {
+  const fresh = {
+    id: "new",
+    name: "新しい作品",
+    work: { title: "新しい作品" },
+  };
+  const learned = [
+    { surface: "小鳥遊", reading: "たかなし" },
+    { surface: "本気", reading: "マジ" },
+  ];
+
+  it("makes the work's own dictionary on the spot when it has none", () => {
+    expect(addWorkReadings(emptyDictionary, "book", learned, fresh)).toEqual({
+      common: [],
+      sets: [{ id: "new", name: "新しい作品", entries: learned }],
+      assigned: { book: { setId: "new", title: "新しい作品" } },
+    });
+  });
+
+  it("adds only the words the work's dictionary does not have yet, keeping what is there", () => {
+    const own = assignSet(
+      addEntry(
+        addEntry(
+          createSet(emptyDictionary, "s1", "辞書"),
+          { setId: "s1" },
+          {
+            surface: "本気",
+            reading: "ほんき",
+          },
+        ),
+        { setId: "s1" },
+        { surface: "小鳥", reading: "ことり" },
+      ),
+      "book",
+      "s1",
+    );
+    const off = setEntryEnabled(own, { setId: "s1" }, "小鳥", false);
+    const next = addWorkReadings(
+      off,
+      "book",
+      [...learned, { surface: "小鳥", reading: "こがらす" }],
+      fresh,
+    );
+    expect(setOf(next, "book")?.entries).toEqual([
+      { surface: "小鳥遊", reading: "たかなし" },
+      { surface: "小鳥", reading: "ことり", off: true },
+      { surface: "本気", reading: "ほんき" },
+    ]);
+    expect(next.sets).toHaveLength(1);
+  });
+
+  it("returns the same dictionary when there is nothing new, so nothing is saved", () => {
+    const once = addWorkReadings(emptyDictionary, "book", learned, fresh);
+    expect(addWorkReadings(once, "book", learned, fresh)).toBe(once);
+    expect(addWorkReadings(emptyDictionary, "book", [], fresh)).toBe(
+      emptyDictionary,
+    );
+  });
+
+  it("learns nothing into a dictionary that is told not to", () => {
+    const quiet = setRubyOff(
+      assignSet(createSet(emptyDictionary, "s1", "辞書"), "book", "s1"),
+      "s1",
+      true,
+    );
+    expect(addWorkReadings(quiet, "book", learned, fresh)).toBe(quiet);
+    expect(addWorkReadings(quiet, "other", learned, fresh).sets).toHaveLength(
+      2,
+    );
+  });
+
+  it("stops a work without a dictionary by making one that is told not to learn", () => {
+    const stopped = setWorkRubyOff(emptyDictionary, "book", true, fresh);
+    expect(stopped.sets).toEqual([
+      { id: "new", name: "新しい作品", entries: [], rubyOff: true },
+    ]);
+    expect(stopped.assigned.book?.setId).toBe("new");
+    expect(setWorkRubyOff(emptyDictionary, "book", false, fresh)).toBe(
+      emptyDictionary,
+    );
+    expect(
+      setOf(setWorkRubyOff(stopped, "book", false, fresh), "book"),
+    ).toEqual({ id: "new", name: "新しい作品", entries: [] });
+  });
+
+  it("keeps whether a dictionary learns from ruby when reading it back", () => {
+    const quiet = setRubyOff(
+      createSet(emptyDictionary, "s1", "辞書"),
+      "s1",
+      true,
+    );
+    expect(toDictionary(JSON.parse(JSON.stringify(quiet)))).toEqual(quiet);
+    expect(
+      toDictionary({ sets: [{ id: "s1", name: "辞書", rubyOff: "yes" }] }).sets,
+    ).toEqual([{ id: "s1", name: "辞書", entries: [] }]);
+  });
 });

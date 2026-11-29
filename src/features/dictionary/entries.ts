@@ -11,6 +11,7 @@ export interface DictionarySet {
   id: string;
   name: string;
   entries: DictionaryEntry[];
+  rubyOff?: true;
 }
 
 export interface Dictionary {
@@ -64,12 +65,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function toDictionary(value: unknown): Dictionary {
-  if (!isRecord(value)) {
-    return emptyDictionary;
-  }
+function setsOf(value: unknown): DictionarySet[] {
   const sets: DictionarySet[] = [];
-  for (const item of Array.isArray(value.sets) ? value.sets : []) {
+  for (const item of Array.isArray(value) ? value : []) {
     if (
       isRecord(item) &&
       typeof item.id === "string" &&
@@ -81,9 +79,18 @@ export function toDictionary(value: unknown): Dictionary {
         id: item.id,
         name: item.name,
         entries: entriesOf(item.entries),
+        ...(item.rubyOff === true && { rubyOff: true as const }),
       });
     }
   }
+  return sets;
+}
+
+export function toDictionary(value: unknown): Dictionary {
+  if (!isRecord(value)) {
+    return emptyDictionary;
+  }
+  const sets = setsOf(value.sets);
   const assigned: Record<string, Assignment> = {};
   if (isRecord(value.assigned)) {
     for (const [bookId, raw] of Object.entries(value.assigned)) {
@@ -269,6 +276,85 @@ export function assignSet(
     delete assigned[bookId];
   }
   return { ...dictionary, assigned };
+}
+
+export interface FreshSet {
+  id: string;
+  name: string;
+  work: WorkInfo;
+}
+
+function ownSet(
+  dictionary: Dictionary,
+  bookId: string,
+  fresh: FreshSet,
+): { dictionary: Dictionary; set: DictionarySet } {
+  const set = setOf(dictionary, bookId);
+  if (set) {
+    return { dictionary, set };
+  }
+  const made = assignSet(
+    createSet(dictionary, fresh.id, fresh.name),
+    bookId,
+    fresh.id,
+    fresh.work,
+  );
+  return {
+    dictionary: made,
+    set: { id: fresh.id, name: fresh.name, entries: [] },
+  };
+}
+
+export function addWorkReadings(
+  dictionary: Dictionary,
+  bookId: string,
+  entries: readonly DictionaryEntry[],
+  fresh: FreshSet,
+): Dictionary {
+  const known = setOf(dictionary, bookId);
+  const missing = entries.filter(
+    (entry, index) =>
+      !known?.entries.some((item) => item.surface === entry.surface) &&
+      entries.findIndex((item) => item.surface === entry.surface) === index,
+  );
+  if (known?.rubyOff || missing.length === 0) {
+    return dictionary;
+  }
+  const own = ownSet(dictionary, bookId, fresh);
+  return withScope(own.dictionary, { setId: own.set.id }, [
+    ...missing,
+    ...own.set.entries,
+  ]);
+}
+
+export function setRubyOff(
+  dictionary: Dictionary,
+  setId: string,
+  off: boolean,
+): Dictionary {
+  return {
+    ...dictionary,
+    sets: dictionary.sets.map((set) => {
+      if (set.id !== setId) {
+        return set;
+      }
+      const { rubyOff: _, ...rest } = set;
+      return off ? { ...rest, rubyOff: true as const } : rest;
+    }),
+  };
+}
+
+export function setWorkRubyOff(
+  dictionary: Dictionary,
+  bookId: string,
+  off: boolean,
+  fresh: FreshSet,
+): Dictionary {
+  if (!off && !setOf(dictionary, bookId)) {
+    return dictionary;
+  }
+  const own = ownSet(dictionary, bookId, fresh);
+  return setRubyOff(own.dictionary, own.set.id, off);
 }
 
 export function buildPattern(source: string, flags: string): RegExp | Error {
