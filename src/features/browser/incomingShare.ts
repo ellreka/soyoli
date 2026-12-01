@@ -28,14 +28,24 @@ function receivingSharesUnsupported(): Sharing.SharePayload[] {
   return [];
 }
 
-function takeSharedPayloads(): Sharing.SharePayload[] {
+function readSharedPayloads(): Sharing.SharePayload[] {
   try {
-    const payloads = Sharing.getSharedPayloads();
-    Sharing.clearSharedPayloads();
-    return payloads;
+    return Sharing.getSharedPayloads();
   } catch {
     return receivingSharesUnsupported();
   }
+}
+
+function sharesStayUntilTheNextShare(): void {}
+
+function takeSharedPayloads(): Sharing.SharePayload[] {
+  const payloads = readSharedPayloads();
+  try {
+    Sharing.clearSharedPayloads();
+  } catch {
+    sharesStayUntilTheNextShare();
+  }
+  return payloads;
 }
 
 export function redirectSystemPath({

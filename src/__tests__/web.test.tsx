@@ -270,6 +270,19 @@ it("says so when the clipboard cannot be read", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent(
     "クリップボードを読み取れませんでした。",
   );
+  await fireEvent(screen.getByLabelText("URLを入力"), "submitEditing");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("says so when the system paste button hands over something other than text", async () => {
+  jest.replaceProperty(Clipboard, "isPasteButtonAvailable", true);
+  await renderHome();
+  await act(async () => {
+    screen.getByTestId("paste-url").props.onPress({ type: "image" });
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "クリップボードを読み取れませんでした。",
+  );
 });
 
 it("pastes what the system paste button hands over, without reading the clipboard", async () => {
@@ -463,6 +476,21 @@ describe("browser urls", () => {
     expect(
       findWebAddress("読んで！\nhttps://syosetu.org/novel/1/　#ハーメルン"),
     ).toBe("https://syosetu.org/novel/1/");
+    expect(findWebAddress("https://kakuyomu.jp/works/1 #カクヨム")).toBe(
+      "https://kakuyomu.jp/works/1",
+    );
+    expect(findWebAddress("https://syosetu.org/novel/1/\n作品名")).toBe(
+      "https://syosetu.org/novel/1/",
+    );
+    expect(findWebAddress("『作品名』（https://kakuyomu.jp/works/1）")).toBe(
+      "https://kakuyomu.jp/works/1",
+    );
+    expect(
+      findWebAddress("続きはこちらhttps://ncode.syosetu.com/n1234ab/。"),
+    ).toBe("https://ncode.syosetu.com/n1234ab/");
+    expect(findWebAddress("Read https://kakuyomu.jp/works/1.")).toBe(
+      "https://kakuyomu.jp/works/1",
+    );
     expect(findWebAddress("file:///etc/hosts")).toBeNull();
     expect(findWebAddress("無職転生")).toBeNull();
     expect(findWebAddress("")).toBeNull();

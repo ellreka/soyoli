@@ -96,8 +96,8 @@ function AddressBox() {
     const url = resolveWebAddress(value);
     if (url) {
       openInBrowser(url);
-    } else if (value.trim() !== "") {
-      setProblem("URLを入力してください。");
+    } else {
+      setProblem(value.trim() === "" ? null : "URLを入力してください。");
     }
   }
 

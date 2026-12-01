@@ -28,6 +28,8 @@ export function PasteUrlButton({ onPaste, onUnreadable }: PasteUrlButtonProps) {
         onPress={(data) => {
           if (data.type === "text") {
             onPaste(data.text);
+          } else {
+            onUnreadable();
           }
         }}
       />

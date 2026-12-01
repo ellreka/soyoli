@@ -2,7 +2,8 @@
 const webUrl = /^https?:\/\/([^/?#]+)([^?#]*)/i;
 const scheme = /^[a-z][a-z\d+.-]*:\/\//i;
 const bareHost = /^[^\s/]+\.[a-z]{2,}(?:[/?#]\S*)?$/i;
-const webUrlInText = /https?:\/\/\S+/i;
+const webUrlInText = /https?:\/\/[\x21-\x7e]+/i;
+const punctuationAfterUrl = /[.,;:!?'"]+$/;
 
 export function canLoadInBrowser(url: string): boolean {
   return url === "about:blank" || webUrl.test(url);
@@ -58,5 +59,6 @@ export function resolveWebAddress(text: string): string | null {
 }
 
 export function findWebAddress(text: string): string | null {
-  return resolveWebAddress(text) ?? webUrlInText.exec(text)?.[0] ?? null;
+  const url = webUrlInText.exec(text)?.[0].replace(punctuationAfterUrl, "");
+  return url ?? resolveWebAddress(text);
 }

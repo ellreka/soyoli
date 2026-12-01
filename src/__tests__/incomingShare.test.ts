@@ -66,6 +66,18 @@ it("redirects a share to the in-app browser and forgets the share", () => {
   expect(Sharing.clearSharedPayloads).toHaveBeenCalled();
 });
 
+it("still opens the share when forgetting it fails", () => {
+  share(shared("https://syosetu.org/novel/1/"));
+  jest.mocked(Sharing.clearSharedPayloads).mockImplementationOnce(() => {
+    throw new Error("unsupported");
+  });
+  expect(
+    redirectSystemPath({ path: "soyoli://expo-sharing", initial: false }),
+  ).toMatch(
+    /^\/home\/browse\?url=https%3A%2F%2Fsyosetu\.org%2Fnovel%2F1%2F&at=\d+$/,
+  );
+});
+
 it("stays where it is when the share has no URL", () => {
   share(shared("転生 魔法", "text"));
   expect(
