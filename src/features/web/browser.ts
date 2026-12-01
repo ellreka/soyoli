@@ -2,6 +2,7 @@
 const webUrl = /^https?:\/\/([^/?#]+)([^?#]*)/i;
 const scheme = /^[a-z][a-z\d+.-]*:\/\//i;
 const bareHost = /^[^\s/]+\.[a-z]{2,}(?:[/?#]\S*)?$/i;
+const webUrlInText = /https?:\/\/\S+/i;
 
 export function canLoadInBrowser(url: string): boolean {
   return url === "about:blank" || webUrl.test(url);
@@ -54,4 +55,8 @@ export function resolveWebAddress(text: string): string | null {
   return scheme.test(address) || bareHost.test(address)
     ? resolveAddress(address)
     : null;
+}
+
+export function findWebAddress(text: string): string | null {
+  return resolveWebAddress(text) ?? webUrlInText.exec(text)?.[0] ?? null;
 }

@@ -61,6 +61,10 @@ const symbols = {
     ios: "globe",
     android: import("@expo/material-symbols/language.xml"),
   }),
+  paste: UIIcon.select({
+    ios: "doc.on.clipboard",
+    android: import("@expo/material-symbols/content_paste.xml"),
+  }),
   file: UIIcon.select({
     ios: "doc",
     android: import("@expo/material-symbols/description.xml"),
