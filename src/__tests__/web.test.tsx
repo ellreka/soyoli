@@ -22,6 +22,7 @@ import { ImportFilesProvider } from "@/features/library/ImportFiles";
 import { LibraryProvider, useLibrary } from "@/features/library/Library";
 import { saveLibrary } from "@/features/library/libraryStorage";
 import { PlaybackProvider } from "@/features/player/Playback";
+import { sharedBrowsePath } from "@/features/browser/incomingShare";
 import {
   canLoadInBrowser,
   displayUrl,
@@ -376,6 +377,13 @@ it("blocks non-web schemes instead of opening other apps", async () => {
   expect(shouldStart({ url: "https://kakuyomu.jp/works/1" })).toBe(true);
   expect(shouldStart({ url: "intent://scan/#Intent;end" })).toBe(false);
   expect(shouldStart({ url: "tel:0120000000" })).toBe(false);
+});
+
+it("opens the page a share redirects to, query and all", async () => {
+  const url = "https://kakuyomu.jp/works/1?a=1&b=2";
+  const path = sharedBrowsePath([{ value: url, shareType: "url" }], "1");
+  await renderRouter(routes, { initialUrl: path ?? "/" });
+  expect(webView().props.source).toEqual({ uri: url });
 });
 
 it("explains that the browser is unavailable on web", async () => {
