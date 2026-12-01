@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { Slot, useLocalSearchParams } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
+import * as Clipboard from "expo-clipboard";
 import { BackHandler, Platform, Text } from "react-native";
 import type { WebViewNavigation } from "react-native-webview/lib/WebViewTypes";
 
@@ -21,9 +22,11 @@ import { ImportFilesProvider } from "@/features/library/ImportFiles";
 import { LibraryProvider, useLibrary } from "@/features/library/Library";
 import { saveLibrary } from "@/features/library/libraryStorage";
 import { PlaybackProvider } from "@/features/player/Playback";
+import { sharedBrowsePath } from "@/features/browser/incomingShare";
 import {
   canLoadInBrowser,
   displayUrl,
+  findWebAddress,
   isSecureUrl,
   browseParams,
   resolveAddress,
@@ -42,6 +45,16 @@ jest.mock("@/features/player/storage", () => ({
   loadPlayback: jest.fn(() => null),
   savePlayback: jest.fn(),
 }));
+jest.mock("expo-clipboard", () => {
+  const { View } =
+    jest.requireActual<typeof import("react-native")>("react-native");
+  return {
+    isPasteButtonAvailable: false,
+    ClipboardPasteButton: View,
+    getStringAsync: jest.fn(() => Promise.resolve("")),
+    setStringAsync: jest.fn(() => Promise.resolve()),
+  };
+});
 jest.mock("@/features/player/pageSound", () => ({
   playPageTurn: jest.fn(),
   pageTurnWait: () => 0,
@@ -203,6 +216,92 @@ it("empties the Home address field with its clear button", async () => {
   expect(screen).toHavePathname("/home");
 });
 
+async function paste(text: string) {
+  jest.mocked(Clipboard.getStringAsync).mockResolvedValueOnce(text);
+  await fireEvent.press(screen.getByRole("button", { name: "貼り付け" }));
+}
+
+it("pastes the copied URL into the Home field and opens it with 開く", async () => {
+  await renderHome();
+  expect(screen.getByRole("button", { name: "開く" })).toBeDisabled();
+  await paste("ncode.syosetu.com/n1234ab/2/");
+  expect(screen).toHavePathname("/home");
+  expect(screen.getByLabelText("URLを入力")).toHaveDisplayValue(
+    "https://ncode.syosetu.com/n1234ab/2/",
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "開く" }));
+  expect(webView().props.source).toEqual({
+    uri: "https://ncode.syosetu.com/n1234ab/2/",
+  });
+});
+
+it("pastes only the URL out of copied share text", async () => {
+  await renderHome();
+  await paste("『作品名』 https://kakuyomu.jp/works/1 #カクヨム");
+  expect(screen.getByLabelText("URLを入力")).toHaveDisplayValue(
+    "https://kakuyomu.jp/works/1",
+  );
+});
+
+it("pastes text without a URL as is, and refuses to open it", async () => {
+  await renderHome();
+  await paste(" 転生 魔法 ");
+  expect(screen.getByLabelText("URLを入力")).toHaveDisplayValue("転生 魔法");
+  await fireEvent.press(screen.getByRole("button", { name: "開く" }));
+  expect(screen).toHavePathname("/home");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "URLを入力してください。",
+  );
+});
+
+it("opens a typed URL with 開く", async () => {
+  await renderHome();
+  await fireEvent.changeText(screen.getByLabelText("URLを入力"), "kakuyomu.jp");
+  await fireEvent.press(screen.getByRole("button", { name: "開く" }));
+  expect(webView().props.source).toEqual({ uri: "https://kakuyomu.jp" });
+});
+
+it("says so when the clipboard cannot be read", async () => {
+  await renderHome();
+  jest
+    .mocked(Clipboard.getStringAsync)
+    .mockRejectedValueOnce(new Error("denied"));
+  await fireEvent.press(screen.getByRole("button", { name: "貼り付け" }));
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "クリップボードを読み取れませんでした。",
+  );
+  await fireEvent(screen.getByLabelText("URLを入力"), "submitEditing");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("says so when the system paste button hands over something other than text", async () => {
+  jest.replaceProperty(Clipboard, "isPasteButtonAvailable", true);
+  await renderHome();
+  await act(async () => {
+    screen.getByTestId("paste-url").props.onPress({ type: "image" });
+  });
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "クリップボードを読み取れませんでした。",
+  );
+});
+
+it("pastes what the system paste button hands over, without reading the clipboard", async () => {
+  jest.replaceProperty(Clipboard, "isPasteButtonAvailable", true);
+  await renderHome();
+  expect(screen.queryByRole("button", { name: "貼り付け" })).toBeNull();
+  await act(async () => {
+    screen.getByTestId("paste-url").props.onPress({
+      type: "text",
+      text: "https://kakuyomu.jp/works/1",
+    });
+  });
+  expect(screen).toHavePathname("/home");
+  expect(screen.getByLabelText("URLを入力")).toHaveDisplayValue(
+    "https://kakuyomu.jp/works/1",
+  );
+  expect(Clipboard.getStringAsync).not.toHaveBeenCalled();
+});
+
 it("follows navigation state in the toolbar", async () => {
   await openSite();
   expect(screen.getByRole("button", { name: "進む" })).toBeDisabled();
@@ -293,6 +392,13 @@ it("blocks non-web schemes instead of opening other apps", async () => {
   expect(shouldStart({ url: "tel:0120000000" })).toBe(false);
 });
 
+it("opens the page a share redirects to, query and all", async () => {
+  const url = "https://kakuyomu.jp/works/1?a=1&b=2";
+  const path = sharedBrowsePath([{ value: url, shareType: "url" }], "1");
+  await renderRouter(routes, { initialUrl: path ?? "/" });
+  expect(webView().props.source).toEqual({ uri: url });
+});
+
 it("explains that the browser is unavailable on web", async () => {
   jest.replaceProperty(Platform, "OS", "web");
   await renderRouter(routes, {
@@ -361,6 +467,33 @@ describe("browser urls", () => {
     expect(resolveWebAddress("")).toBeNull();
     expect(resolveWebAddress("無職転生")).toBeNull();
     expect(resolveWebAddress("俺は Lv.99")).toBeNull();
+  });
+
+  it("finds a web address in copied text", () => {
+    expect(findWebAddress(" kakuyomu.jp/works/1 ")).toBe(
+      "https://kakuyomu.jp/works/1",
+    );
+    expect(
+      findWebAddress("読んで！\nhttps://syosetu.org/novel/1/　#ハーメルン"),
+    ).toBe("https://syosetu.org/novel/1/");
+    expect(findWebAddress("https://kakuyomu.jp/works/1 #カクヨム")).toBe(
+      "https://kakuyomu.jp/works/1",
+    );
+    expect(findWebAddress("https://syosetu.org/novel/1/\n作品名")).toBe(
+      "https://syosetu.org/novel/1/",
+    );
+    expect(findWebAddress("『作品名』（https://kakuyomu.jp/works/1）")).toBe(
+      "https://kakuyomu.jp/works/1",
+    );
+    expect(
+      findWebAddress("続きはこちらhttps://ncode.syosetu.com/n1234ab/。"),
+    ).toBe("https://ncode.syosetu.com/n1234ab/");
+    expect(findWebAddress("Read https://kakuyomu.jp/works/1.")).toBe(
+      "https://kakuyomu.jp/works/1",
+    );
+    expect(findWebAddress("file:///etc/hosts")).toBeNull();
+    expect(findWebAddress("無職転生")).toBeNull();
+    expect(findWebAddress("")).toBeNull();
   });
 });
 

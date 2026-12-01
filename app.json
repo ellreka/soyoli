@@ -51,6 +51,16 @@
       ],
       "expo-asset",
       [
+        "expo-sharing",
+        {
+          "ios": { "enabled": false },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": ["text/plain"]
+          }
+        }
+      ],
+      [
         "expo-media-control",
         {
           "enableBackgroundAudio": true

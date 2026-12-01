@@ -9,57 +9,128 @@ import { Icon } from "@/components/Icon";
 import { Screen, Section } from "@/components/Screen";
 import { colors } from "@/constants/theme";
 import { useImportFiles } from "@/features/library/ImportFiles";
-import { displayUrl, resolveWebAddress } from "@/features/web/browser";
+import {
+  displayUrl,
+  findWebAddress,
+  resolveWebAddress,
+} from "@/features/web/browser";
 import { listedSites, type ListedSite } from "@/features/web/sites";
 import { openInBrowser } from "@/features/web/openBrowser";
 
-function AddressBox() {
-  const [text, setText] = useState("");
-  const [cleared, setCleared] = useState(0);
-  const [invalid, setInvalid] = useState(false);
+import { PasteUrlButton } from "./PasteUrlButton";
 
+function ErrorText({ children }: { children: string }) {
   return (
-    <View style={styles.search}>
+    <Text accessibilityRole="alert" style={styles.error}>
+      {children}
+    </Text>
+  );
+}
+
+interface AddressFieldProps {
+  defaultValue: string;
+  clearable: boolean;
+  canOpen: boolean;
+  onOpen: () => void;
+  onChange: (value: string) => void;
+  onClear: () => void;
+  onSubmit: (value: string) => void;
+}
+
+function AddressField({
+  defaultValue,
+  clearable,
+  canOpen,
+  onOpen,
+  onChange,
+  onClear,
+  onSubmit,
+}: AddressFieldProps) {
+  return (
+    <View style={styles.addressRow}>
       <View style={styles.field}>
         <Icon name="globe" size={16} color={colors.secondary} />
         <NativeTextField
-          key={cleared}
           accessibilityLabel="URLを入力"
+          defaultValue={defaultValue}
           placeholder="URLを入力"
           keyboardType="url"
           returnKeyType="go"
-          onChangeText={(value) => {
-            setText(value);
-            setInvalid(false);
-          }}
-          onSubmit={(value) => {
-            const url = resolveWebAddress(value);
-            if (url) {
-              openInBrowser(url);
-            } else {
-              setInvalid(value.trim() !== "");
-            }
-          }}
+          onChangeText={onChange}
+          onSubmit={onSubmit}
         />
-        {text !== "" && (
+        {clearable && (
           <IconButton
             icon="x"
             label="入力を消す"
             size={16}
             color={colors.secondary}
-            onPress={() => {
-              setText("");
-              setInvalid(false);
-              setCleared((count) => count + 1);
-            }}
+            onPress={onClear}
           />
         )}
       </View>
-      {invalid && (
-        <Text accessibilityRole="alert" style={styles.error}>
-          URLを入力してください。
-        </Text>
-      )}
+      <IconButton
+        icon="search"
+        label="開く"
+        size={18}
+        filled={44}
+        disabled={!canOpen}
+        onPress={onOpen}
+      />
+    </View>
+  );
+}
+
+function AddressBox() {
+  const [text, setText] = useState("");
+  const [filled, setFilled] = useState({ version: 0, text: "" });
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function fill(value: string): void {
+    setText(value);
+    setFilled(({ version }) => ({ version: version + 1, text: value }));
+    setProblem(null);
+  }
+
+  function open(value: string): void {
+    const url = resolveWebAddress(value);
+    if (url) {
+      openInBrowser(url);
+    } else {
+      setProblem(value.trim() === "" ? null : "URLを入力してください。");
+    }
+  }
+
+  return (
+    <View style={styles.search}>
+      <AddressField
+        key={filled.version}
+        defaultValue={filled.text}
+        clearable={text !== ""}
+        onChange={(value) => {
+          setText(value);
+          setProblem(null);
+        }}
+        onClear={() => {
+          fill("");
+        }}
+        onSubmit={open}
+        canOpen={text.trim() !== ""}
+        onOpen={() => {
+          open(text);
+        }}
+      />
+      <View style={styles.pasteRow}>
+        <PasteUrlButton
+          onPaste={(pasted) => {
+            fill(findWebAddress(pasted) ?? pasted.trim());
+          }}
+          onUnreadable={() => {
+            setProblem("クリップボードを読み取れませんでした。");
+          }}
+        />
+      </View>
+      {problem && <ErrorText>{problem}</ErrorText>}
     </View>
   );
 }
@@ -140,15 +211,11 @@ export default function HomeScreen() {
           />
         </RowGroup>
         {failed.map((failure) => (
-          <Text
-            key={`${failure.name}\n${failure.message}`}
-            accessibilityRole="alert"
-            style={styles.error}
-          >
+          <ErrorText key={`${failure.name}\n${failure.message}`}>
             {failure.name
               ? `${failure.name}: ${failure.message}`
               : failure.message}
-          </Text>
+          </ErrorText>
         ))}
       </Section>
     </Screen>
@@ -166,7 +233,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   search: { gap: 12 },
+  addressRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  pasteRow: { flexDirection: "row" },
   field: {
+    flex: 1,
     height: 44,
     flexDirection: "row",
     alignItems: "center",
